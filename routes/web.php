@@ -1,7 +1,3 @@
-/ 
-
-
-
 <?php
 use App\Http\Controllers\BuyerController;
 use App\Http\Controllers\SellerController;
@@ -9,10 +5,11 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\CartController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\OtpController;
-
+use App\Http\Controllers\AdminController;
+use Illuminate\Http\Request;
 
 //use App\Http\Controllers\BuyerController;
-Route::get('/', function() {
+Route::get('/', function () {
     $categories = \App\Models\Category::all();
     $products = \App\Models\Product::latest()->paginate(12);
     return view('index', compact('categories', 'products'));
@@ -21,7 +18,7 @@ Route::get('/', function() {
 Route::get('/dashboard', function () {
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
-Route::get('/otp/verify-page', function (\Illuminate\Http\Request $request) {
+Route::get('/otp/verify-page', function (Request $request) {
     $user_id = $request->query('user_id');
     $type = $request->query('type', 'email');
     return view('auth.verify-otp', ['user_id' => $user_id, 'type' => $type]);
@@ -48,7 +45,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/seller/product/{product}', [SellerController::class, 'updateProduct'])->name('seller.updateProduct');
     Route::get('/seller/transactions', [SellerController::class, 'transactions'])->name('seller.transactions');
     // Store products only (no profile)
-    Route::get('/store/{seller}', [\App\Http\Controllers\SellerController::class, 'storeProducts'])->name('store.products');
+    Route::get('/store/{seller}', [SellerController::class, 'storeProducts'])->name('store.products');
     // Cart routes
     Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
     Route::post('/cart/add', [CartController::class, 'add'])->name('cart.add');
@@ -80,4 +77,45 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/buyer/subcategory/{subcategory_id}', [BuyerController::class, 'productsBySubcategory'])->name('buyer.productsBySubcategory');
 });
 
-require __DIR__.'/auth.php';
+Route::get('/admin/dashboard', [AdminController::class, 'transactions']);
+Route::get('/admin/manageuser', [AdminController::class, 'users']);
+Route::delete('/admin/users/{id}', [AdminController::class, 'destroy'])->name('admin.users.delete');
+
+// Admin Logout
+Route::get('/admin/logout', function () {
+    session()->forget('is_admin');
+    return redirect('/'); // redirect to the index page
+})->name('admin.logout');
+
+Route::get('/admin/orders',[AdminController::class,'orders']);
+Route::get('/admin/products',[AdminController::class,'products']);
+
+Route::get('/admin/login', function () {
+    return view('admin.login');
+})->name('admin.login');
+
+Route::post('/admin/login', function (Request $request) {
+    $request->validate([
+        'email' => 'required|email',
+        'password' => 'required'
+    ]);
+
+    // Hardcoded admin credentials
+    if ($request->email === 'admin@swive.co.in' && $request->password === 'swivel') {
+        // Store admin session manually
+        session(['is_admin' => true]);
+        return redirect('/admin/dashboard');
+    }
+
+    return back()->withErrors(['email' => 'Invalid admin credentials']);
+})->name('admin.login.submit');
+
+Route::get('/admin/dashboard', function () {
+    if (!session('is_admin')) {
+        return redirect()->route('admin.login');
+    }
+
+    return app(AdminController::class)->transactions();
+})->name('admin.dashboard');
+
+require __DIR__ . '/auth.php';
